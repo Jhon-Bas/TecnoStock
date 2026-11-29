@@ -345,7 +345,7 @@ public class EmployeesPanel extends JPanel {
                 Role.valueOf(employee.role())
         );
 
-        updateButton.setEnabled(true);
+        updateButton.setEnabled(selectedActive);
         statusButton.setEnabled(true);
         statusButton.setText(
                 selectedActive ? "Desactivar" : "Reactivar"

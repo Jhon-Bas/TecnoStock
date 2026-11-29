@@ -55,7 +55,7 @@ public class ProductsPanel extends JPanel {
 
     private final JComboBox<ItemType> typeBox =
             new JComboBox<>(ItemType.values());
-    private final JTextField codeField = new JTextField();
+    private final JTextField codeField = new JTextField("Automático al registrar");
     private final JTextField nameField = new JTextField();
     private final JTextField descriptionField = new JTextField();
     private final JTextField salePriceField = new JTextField();
@@ -65,7 +65,7 @@ public class ProductsPanel extends JPanel {
 
     private final JTextField searchField = new JTextField(22);
     private final JCheckBox inactiveCheck =
-            new JCheckBox("Mostrar inactivos");
+            new JCheckBox("Mostrar inactivos", true);
 
     private final JButton registerButton = new JButton("Registrar");
     private final JButton updateButton = new JButton("Actualizar");
@@ -293,12 +293,12 @@ public class ProductsPanel extends JPanel {
     private void register() {
 
         try {
-            service.register(
+            String code = service.registerAutomatic(
                     currentUser, selectedType(), readData(0));
 
             clearForm();
             loadItems();
-            showInfo("Registrado correctamente.");
+            showInfo("Registrado correctamente. Código: " + code);
 
         } catch (SQLException | RuntimeException ex) {
             showError(ex);
@@ -339,6 +339,7 @@ public class ProductsPanel extends JPanel {
 
         try {
             service.changeStatus(currentUser, selected, activate);
+            if (!activate) inactiveCheck.setSelected(true);
 
             clearForm();
             loadItems();
@@ -359,7 +360,7 @@ public class ProductsPanel extends JPanel {
 
         return new ItemData(
                 id,
-                codeField.getText(),
+                id == 0 ? null : selected.getCode(),
                 nameField.getText(),
                 descriptionField.getText(),
                 readPrice(salePriceField, "precio de venta"),
@@ -453,7 +454,7 @@ public class ProductsPanel extends JPanel {
         table.clearSelection();
         selected = null;
 
-        codeField.setText("");
+        codeField.setText("Automático al registrar");
         nameField.setText("");
         descriptionField.setText("");
         salePriceField.setText("");
@@ -473,7 +474,7 @@ public class ProductsPanel extends JPanel {
         boolean esProducto = selectedType() == ItemType.PRODUCT;
 
         typeBox.setEnabled(canManage && !hayElemento);
-        codeField.setEnabled(canManage);
+        codeField.setEditable(false);
         nameField.setEnabled(canManage);
         descriptionField.setEnabled(canManage);
         salePriceField.setEnabled(canManage);
@@ -482,7 +483,7 @@ public class ProductsPanel extends JPanel {
         categoryBox.setEnabled(canManage && esProducto);
 
         registerButton.setEnabled(canManage && !hayElemento);
-        updateButton.setEnabled(canManage && hayElemento);
+        updateButton.setEnabled(canManage && hayElemento && selected.isActive());
         statusButton.setEnabled(canManage && hayElemento);
 
         statusButton.setText(

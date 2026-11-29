@@ -258,4 +258,43 @@ public class CatalogServiceTest {
         assertThrows(SecurityException.class,
                 () -> service.search(null, "", false));
     }
+    /** Los códigos de nuevos artículos se generan sin entrada manual. */
+    @Test
+    void automaticCodesAreDistinctAcrossTypes() throws SQLException {
+        String first = service.registerAutomatic(users.manager, ItemType.PRODUCT,
+                data(0, null, "Producto uno", "80", laptops));
+        String second = service.registerAutomatic(users.manager, ItemType.SERVICE,
+                data(0, null, "Servicio uno", "50", null));
+        assertEquals("PRD-000001", first);
+        assertEquals("SRV-000001", second);
+        assertEquals(first, single("Producto uno").getCode());
+        assertEquals(second, single("Servicio uno").getCode());
+    }
+
+    /** Se conservan códigos históricos, incluso cuando el artículo está inactivo. */
+    @Test
+    void automaticCodeSkipsExistingInactiveAndLegacyCodes() throws SQLException {
+        service.register(users.manager, ItemType.SERVICE,
+                data(0, "PRD-000001", "Servicio antiguo", "50", null));
+        CommercialItem old = single("Servicio antiguo");
+        service.changeStatus(users.manager, old, false);
+        String next = service.registerAutomatic(users.manager, ItemType.PRODUCT,
+                data(0, null, "Producto nuevo", "80", laptops));
+        assertEquals("PRD-000002", next);
+        assertFalse(single("Servicio antiguo").isActive());
+        assertEquals(1, service.search(users.manager, "", false).size());
+        service.changeStatus(users.manager, old, true);
+        assertEquals(old.getId(), single("Servicio antiguo").getId());
+        assertEquals("PRD-000001", single("Servicio antiguo").getCode());
+        assertTrue(single("Servicio antiguo").isActive());
+    }
+
+    /** El empleado no puede usar el nuevo registro automático. */
+    @Test
+    void automaticRegistrationRequiresPermission() throws SQLException {
+        assertThrows(SecurityException.class, () -> service.registerAutomatic(
+                users.employee, ItemType.SERVICE,
+                data(0, null, "Servicio", "50", null)));
+        assertTrue(service.search(users.manager, "", true).isEmpty());
+    }
 }

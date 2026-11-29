@@ -20,6 +20,13 @@ import java.util.List;
 public class ServiceItemRepository {
 
     public void insert(ServiceItem service) throws SQLException {
+        try (Connection connection = Database.getConnection()) {
+            insert(connection, service);
+        }
+    }
+
+    /** Inserta usando la conexión de una transacción existente. */
+    public void insert(Connection connection, ServiceItem service) throws SQLException {
 
         String sql = """
             INSERT INTO servicios
@@ -28,8 +35,7 @@ public class ServiceItemRepository {
             VALUES (?, ?, ?, ?, ?)
             """;
 
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setString(1, service.getCode());
             statement.setString(2, service.getName());

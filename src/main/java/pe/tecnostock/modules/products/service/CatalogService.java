@@ -1,5 +1,7 @@
 package pe.tecnostock.modules.products.service;
 
+import pe.tecnostock.config.Transaction;
+import pe.tecnostock.modules.products.repository.CatalogCodeRepository;
 import pe.tecnostock.model.Category;
 import pe.tecnostock.model.CommercialItem;
 import pe.tecnostock.model.Product;
@@ -91,6 +93,27 @@ public class CatalogService {
             case Product product -> products.insert(product);
             case ServiceItem service -> services.insert(service);
         }
+    }
+
+    /** Registra desde el formulario con un código automático y estable. */
+    public String registerAutomatic(User currentUser, ItemType type, ItemData data)
+            throws SQLException {
+        return Transaction.execute(connection -> {
+            authorization.requirePermission(connection, currentUser,
+                    Permission.MANAGE_PRODUCTS);
+            if (data.id() != 0) {
+                throw new IllegalArgumentException("El artículo debe ser nuevo.");
+            }
+            String code = CatalogCodeRepository.nextCode(connection, type);
+            CommercialItem item = factory.create(type, new ItemData(
+                    0, code, data.name(), data.description(), data.salePrice(),
+                    data.purchasePrice(), data.minimumStock(), data.category()));
+            switch (item) {
+                case Product product -> products.insert(connection, product);
+                case ServiceItem service -> services.insert(connection, service);
+            }
+            return code;
+        });
     }
 
     /**
