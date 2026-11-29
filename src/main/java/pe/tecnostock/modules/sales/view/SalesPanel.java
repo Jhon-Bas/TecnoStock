@@ -49,11 +49,7 @@ public class SalesPanel extends JPanel {
     private final SalesFacade facade = new SalesFacade();
 
     private final JComboBox<CustomerOption> customerBox = new JComboBox<>();
-    private final JComboBox<CommercialItem> cmbItem = new JComboBox<>();
-    private final JSpinner quantitySpinner = new JSpinner(
-            new SpinnerNumberModel(1, 1, 9999, 1));
     private final JTextField discountField = new JTextField("0.00", 9);
-    private final JTextField searchField = new JTextField(16);
     private final JLabel lblSubtotal = new JLabel("S/ 0.00");
     private final JLabel discountLabel = new JLabel("S/ 0.00");
     private final JLabel lblTotal = new JLabel("S/ 0.00");
@@ -70,7 +66,7 @@ public class SalesPanel extends JPanel {
     private final JButton btnUndo = Styles.actionButton("Deshacer");
     private List<Sale> loadedSales = List.of();
 
-    private final JButton addButton = Styles.actionButton("Agregar ítem");
+    private final JButton addButton = Styles.actionButton("Buscar y agregar artículo");
     private final JButton removeButton = Styles.actionButton("Quitar seleccionado");
     private final JButton registerButton = Styles.actionButton("Registrar venta");
     private final JButton refreshButton = Styles.actionButton("Actualizar historial");
@@ -95,9 +91,6 @@ public class SalesPanel extends JPanel {
             removeButton.setEnabled(false);
             btnUndo.setEnabled(false);
             customerBox.setEnabled(false);
-            cmbItem.setEnabled(false);
-            quantitySpinner.setEnabled(false);
-            searchField.setEnabled(false);
         }
         loadInitialData();
     }
@@ -121,8 +114,11 @@ public class SalesPanel extends JPanel {
         upperPanel.add(buildForm(), BorderLayout.NORTH);
         upperPanel.add(buildCart(), BorderLayout.CENTER);
 
-        add(upperPanel, BorderLayout.CENTER);
-        add(buildHistory(), BorderLayout.SOUTH);
+        // Cada tarea aprovecha toda el área central sin perder el carrito al cambiar de pestaña.
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab("Nueva venta", upperPanel);
+        tabs.addTab("Historial de ventas", buildHistory());
+        add(tabs, BorderLayout.CENTER);
 
         // La boleta es el identificador comercial visible.
         historyTable.getColumnModel().getColumn(0)
@@ -133,7 +129,7 @@ public class SalesPanel extends JPanel {
                     historyTable.getColumnModel().getColumn(0));
         }
 
-        addButton.addActionListener(e -> addItem());
+        addButton.addActionListener(e -> openItemSelector());
         removeButton.addActionListener(e -> removeItem());
         btnUndo.addActionListener(e -> {
             if (cartHistory.undo()) refreshCart();
@@ -146,20 +142,8 @@ public class SalesPanel extends JPanel {
 
         registerButton.addActionListener(e -> registerSale());
         refreshButton.addActionListener(e -> loadHistory());
-        searchField.addActionListener(e -> loadCatalog());
         discountField.addActionListener(e -> updateTotals());
 
-        cmbItem.setRenderer(new DefaultListCellRenderer() {
-            @Override public Component getListCellRendererComponent(JList<?> list,
-                    Object value, int index, boolean selected, boolean focus) {
-                super.getListCellRendererComponent(list, value, index, selected, focus);
-                if (value instanceof CommercialItem item) {
-                    setText(item.getType() + " | " + item.getCode() + " | "
-                            + item.getName() + " — " + money(item.getSalePrice()));
-                }
-                return this;
-            }
-        });
         cartTable.setRowHeight(25);
         historyTable.setRowHeight(24);
         historyTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -177,23 +161,6 @@ public class SalesPanel extends JPanel {
         c.gridx = 1; c.weightx = 1;
         fields.add(customerBox, c);
         c.gridx = 2; c.weightx = 0;
-        fields.add(new JLabel("Buscar producto/servicio:"), c);
-        c.gridx = 3; c.weightx = 1;
-        fields.add(searchField, c);
-        JButton searchButton = Styles.actionButton("Buscar");
-        searchButton.addActionListener(e -> loadCatalog());
-        c.gridx = 4; c.weightx = 0;
-        fields.add(searchButton, c);
-
-        c.gridy = 1; c.gridx = 0;
-        fields.add(new JLabel("Ítem:"), c);
-        c.gridx = 1; c.weightx = 1;
-        fields.add(cmbItem, c);
-        c.gridx = 2; c.weightx = 0;
-        fields.add(new JLabel("Cantidad:"), c);
-        c.gridx = 3;
-        fields.add(quantitySpinner, c);
-        c.gridx = 4;
         fields.add(addButton, c);
 
         panel.add(fields, BorderLayout.CENTER);
@@ -203,7 +170,10 @@ public class SalesPanel extends JPanel {
     private JPanel buildCart() {
         JPanel panel = card("Detalle de la venta");
         cartTable.setFillsViewportHeight(true);
-        panel.add(new JScrollPane(cartTable), BorderLayout.CENTER);
+        cartTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        JScrollPane cartScroll = new JScrollPane(cartTable);
+        cartScroll.setPreferredSize(new Dimension(100, 250));
+        panel.add(cartScroll, BorderLayout.CENTER);
 
         JPanel footer = new JPanel(new BorderLayout(10, 5));
         footer.setOpaque(false);
@@ -235,7 +205,7 @@ public class SalesPanel extends JPanel {
 
     private JPanel buildHistory() {
         JPanel panel = card("Historial reciente de ventas");
-        panel.setPreferredSize(new Dimension(100, 220));
+        historyTable.setFillsViewportHeight(true);
         JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
         toolbar.setOpaque(false);
         toolbar.add(refreshButton);
@@ -259,12 +229,10 @@ public class SalesPanel extends JPanel {
         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
         new SwingWorker<Void, Void>() {
             List<Customer> customers;
-            List<CommercialItem> catalog;
             @Override protected Void doInBackground() throws Exception {
                 if (PermissionPolicy.has(currentUser.getRole(), Permission.REGISTER_SALES)) {
                     var data = facade.prepareSale(currentUser);
                     customers = data.customers();
-                    catalog = data.catalog();
                 }
                 return null;
             }
@@ -275,7 +243,6 @@ public class SalesPanel extends JPanel {
                     if (customers != null) for (Customer customer : customers) {
                         customerBox.addItem(new CustomerOption(customer));
                     }
-                    if (catalog != null) for (CommercialItem item : catalog) cmbItem.addItem(item);
                     loadHistory();
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
@@ -287,53 +254,163 @@ public class SalesPanel extends JPanel {
         }.execute();
     }
 
-    /** Actualiza el catálogo disponible según el filtro de búsqueda. */
-    private void loadCatalog() {
-        try {
-            List<CommercialItem> items = facade.searchCatalog(currentUser, searchField.getText());
-            cmbItem.removeAllItems();
-            for (CommercialItem item : items) cmbItem.addItem(item);
-            cmbItem.setRenderer(new DefaultListCellRenderer() {
-                @Override public Component getListCellRendererComponent(JList<?> list,
-                        Object value, int index, boolean selected, boolean focus) {
-                    super.getListCellRendererComponent(list, value, index, selected, focus);
-                    if (value instanceof CommercialItem item) {
-                        setText(item.getType() + " | " + item.getCode() + " | "
-                                + item.getName() + " — " + money(item.getSalePrice()));
-                    }
-                    return this;
-                }
-            });
-        } catch (SQLException | SecurityException ex) {
-            showError(message(ex));
-        }
-    }
+    /** Busca artículos activos en la base de datos sin bloquear el hilo de Swing. */
+    private void openItemSelector() {
+        if (!addButton.isEnabled()) return;
+        JDialog dialog = new JDialog(SwingUtilities.getWindowAncestor(this),
+                "Seleccionar producto o servicio", Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        JPanel content = new JPanel(new BorderLayout(8, 8));
+        content.setBorder(new EmptyBorder(12, 12, 12, 12));
+        JTextField query = new JTextField(25);
+        JComboBox<String> type = new JComboBox<>(new String[]{"Todos", "Productos", "Servicios"});
+        JButton search = Styles.actionButton("Buscar");
+        JLabel status = new JLabel("Busca por código o nombre.");
+        JPanel filters = new JPanel(new BorderLayout(6, 6));
+        filters.add(new JLabel("Código o nombre:"), BorderLayout.WEST);
+        filters.add(query, BorderLayout.CENTER);
+        JPanel filterActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        filterActions.add(type);
+        filterActions.add(search);
+        filters.add(filterActions, BorderLayout.EAST);
+        content.add(filters, BorderLayout.NORTH);
 
-    /** Agrega un artículo al carrito mediante un comando reversible. */
-    private void addItem() {
-        CommercialItem item = (CommercialItem) cmbItem.getSelectedItem();
-        if (item == null) {
-            showError("Selecciona un producto o servicio.");
-            return;
-        }
-        int quantity = (Integer) quantitySpinner.getValue();
-        for (int i = 0; i < cart.size(); i++) {
-            CartLine line = cart.get(i);
-            if (line.item().getId() == item.getId()
-                    && line.item().getType() == item.getType()) {
-                final int index = i;
-                cartHistory.execute(new CartCommandAction(
-                        () -> cart.set(index, new CartLine(line.item(), Math.addExact(line.quantity(), quantity))),
-                        () -> cart.set(index, line)));
-                refreshCart();
+        DefaultTableModel results = model("Tipo", "Código", "Nombre", "Stock", "Precio");
+        JTable table = new JTable(results);
+        table.setRowHeight(26);
+        table.setFillsViewportHeight(true);
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        table.getColumnModel().getColumn(2).setPreferredWidth(260);
+        List<CommercialItem> matches = new ArrayList<>();
+        content.add(new JScrollPane(table), BorderLayout.CENTER);
+
+        JSpinner quantity = new JSpinner(new SpinnerNumberModel(1, 1, 9999, 1));
+        JButton accept = Styles.actionButton("Agregar al carrito");
+        JButton cancel = Styles.actionButton("Cerrar");
+        accept.setEnabled(false);
+        JPanel footer = new JPanel(new BorderLayout(4, 4));
+        footer.add(status, BorderLayout.NORTH);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        actions.add(new JLabel("Cantidad:"));
+        actions.add(quantity);
+        actions.add(accept);
+        actions.add(cancel);
+        footer.add(actions, BorderLayout.SOUTH);
+        content.add(footer, BorderLayout.SOUTH);
+
+        Runnable runSearch = () -> {
+            if (!search.isEnabled()) return;
+            String text = query.getText().trim();
+            int selectedType = type.getSelectedIndex();
+            search.setEnabled(false);
+            type.setEnabled(false);
+            query.setEnabled(false);
+            accept.setEnabled(false);
+            table.clearSelection();
+            matches.clear();
+            results.setRowCount(0);
+            status.setText("Buscando...");
+            new SwingWorker<List<CommercialItem>, Void>() {
+                @Override protected List<CommercialItem> doInBackground() throws Exception {
+                    return facade.searchCatalog(currentUser, text);
+                }
+                @Override protected void done() {
+                    if (!dialog.isDisplayable()) return;
+                    try {
+                        List<CommercialItem> found = get();
+                        for (CommercialItem item : found) {
+                            if (selectedType == 1 && item.getType() != ItemType.PRODUCT) continue;
+                            if (selectedType == 2 && item.getType() != ItemType.SERVICE) continue;
+                            matches.add(item);
+                            results.addRow(new Object[]{item.getType(), item.getCode(),
+                                    item.getName(), item instanceof Product product
+                                            ? product.getCurrentStock() : "No aplica",
+                                    money(item.getSalePrice())});
+                        }
+                        status.setText(matches.size() + " resultados. Máximo 200 por tipo; afina la búsqueda.");
+                        if (!matches.isEmpty()) table.setRowSelectionInterval(0, 0);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        status.setText("Búsqueda interrumpida.");
+                    } catch (ExecutionException ex) {
+                        status.setText(message(ex.getCause()));
+                    } finally {
+                        search.setEnabled(true);
+                        type.setEnabled(true);
+                        query.setEnabled(true);
+                        accept.setEnabled(table.getSelectedRow() >= 0);
+                    }
+                }
+            }.execute();
+        };
+        table.getSelectionModel().addListSelectionListener(e ->
+                accept.setEnabled(search.isEnabled() && table.getSelectedRow() >= 0));
+        search.addActionListener(e -> runSearch.run());
+        query.addActionListener(e -> runSearch.run());
+        type.addActionListener(e -> runSearch.run());
+        accept.addActionListener(e -> {
+            int row = table.getSelectedRow();
+            if (row < 0 || !search.isEnabled()) return;
+            try {
+                quantity.commitEdit();
+            } catch (java.text.ParseException ex) {
+                JOptionPane.showMessageDialog(dialog, "Escribe una cantidad válida.");
                 return;
             }
+            CommercialItem item = matches.get(table.convertRowIndexToModel(row));
+            int amount = (Integer) quantity.getValue();
+            if (addItem(item, amount)) dialog.dispose();
+        });
+        cancel.addActionListener(e -> dialog.dispose());
+        dialog.setContentPane(content);
+        dialog.setSize(820, 440);
+        dialog.setLocationRelativeTo(this);
+        dialog.getRootPane().setDefaultButton(search);
+        // Se ejecuta una vez que el diálogo ya está visible.
+        SwingUtilities.invokeLater(runSearch);
+        dialog.setVisible(true);
+    }
+
+    /** Agrega un artículo mediante Command; el servicio verifica el stock real al vender. */
+    private boolean addItem(CommercialItem item, int quantity) {
+        if (item == null || !item.isActive() || quantity <= 0) {
+            showError("Selecciona un artículo activo y una cantidad válida.");
+            return false;
         }
-        CartLine added = new CartLine(item, quantity);
-        int index = cart.size();
-        cartHistory.execute(new CartCommandAction(
-                () -> cart.add(added), () -> cart.remove(index)));
+        int existing = 0;
+        int row = -1;
+        for (int i = 0; i < cart.size(); i++) {
+            CartLine line = cart.get(i);
+            if (line.item().getId() == item.getId() && line.item().getType() == item.getType()) {
+                existing = line.quantity();
+                row = i;
+                break;
+            }
+        }
+        if (quantity > Integer.MAX_VALUE - existing) {
+            showError("La cantidad es demasiado grande.");
+            return false;
+        }
+        int totalQuantity = existing + quantity;
+        if (item instanceof Product product && totalQuantity > product.getCurrentStock()) {
+            showError("Stock insuficiente. Disponible: " + product.getCurrentStock()
+                    + "; en el carrito: " + existing + ".");
+            return false;
+        }
+        if (row >= 0) {
+            final int index = row;
+            CartLine previous = cart.get(index);
+            cartHistory.execute(new CartCommandAction(
+                    () -> cart.set(index, new CartLine(previous.item(), totalQuantity)),
+                    () -> cart.set(index, previous)));
+        } else {
+            CartLine added = new CartLine(item, quantity);
+            int index = cart.size();
+            cartHistory.execute(new CartCommandAction(
+                    () -> cart.add(added), () -> cart.remove(index)));
+        }
         refreshCart();
+        return true;
     }
 
     /** Quita la línea seleccionada mediante un comando reversible. */
@@ -450,7 +527,6 @@ public class SalesPanel extends JPanel {
                     cartHistory.clear();
                     discountField.setText("0.00");
                     refreshCart();
-                    loadCatalog();
                     loadHistory();
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
@@ -517,7 +593,7 @@ public class SalesPanel extends JPanel {
     }
 
     private void showError(String text) {
-        JOptionPane.showMessageDialog(this, text, "TecnoStock",
+        JOptionPane.showMessageDialog(KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow(), text, "TecnoStock",
                 JOptionPane.WARNING_MESSAGE);
     }
 
