@@ -46,7 +46,7 @@ public class CustomersPanel extends JPanel {
 
     private final JTextField searchField = new JTextField(22);
     private final JCheckBox inactiveCheck =
-            new JCheckBox("Mostrar inactivos");
+            new JCheckBox("Mostrar inactivos", true);
 
     private final JButton registerButton = new JButton("Registrar");
     private final JButton updateButton = new JButton("Actualizar");
@@ -271,6 +271,7 @@ public class CustomersPanel extends JPanel {
 
         try {
             service.changeStatus(currentUser, selected.getId(), activate);
+            if (!activate) inactiveCheck.setSelected(true);
 
             clearForm();
             loadCustomers();
@@ -323,7 +324,7 @@ public class CustomersPanel extends JPanel {
         registerButton.setEnabled(
                 !hasCustomer && can(Permission.REGISTER_CUSTOMERS));
         updateButton.setEnabled(
-                hasCustomer && can(Permission.MANAGE_CUSTOMERS));
+                hasCustomer && selected.isActive() && can(Permission.MANAGE_CUSTOMERS));
         statusButton.setEnabled(
                 hasCustomer && can(Permission.MANAGE_CUSTOMERS));
 

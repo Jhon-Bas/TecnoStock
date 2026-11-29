@@ -25,6 +25,13 @@ import java.util.List;
 public class ProductRepository {
 
     public void insert(Product product) throws SQLException {
+        try (Connection connection = Database.getConnection()) {
+            insert(connection, product);
+        }
+    }
+
+    /** Inserta usando la conexión de una transacción existente. */
+    public void insert(Connection connection, Product product) throws SQLException {
 
         String sql = """
             INSERT INTO productos (
@@ -35,8 +42,7 @@ public class ProductRepository {
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """;
 
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setString(1, product.getCode());
             statement.setString(2, product.getName());
