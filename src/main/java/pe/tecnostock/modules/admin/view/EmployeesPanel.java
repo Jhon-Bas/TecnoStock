@@ -71,6 +71,10 @@ public class EmployeesPanel extends JPanel {
     private final JButton nextButton =
             new JButton("Siguiente");
 
+    private final JTabbedPane tabs = new JTabbedPane();
+    private final JButton createButton = new JButton("Registrar");
+    private final JButton editButton = new JButton("Editar seleccionado");
+
     private final JButton updateButton =
             new JButton("Actualizar");
 
@@ -109,47 +113,57 @@ public class EmployeesPanel extends JPanel {
     private void initializeComponents() {
 
         JPanel mainPanel = new JPanel(
-                new BorderLayout(12, 12)
+                new BorderLayout(8, 8)
         );
 
         mainPanel.setBorder(
-                BorderFactory.createEmptyBorder(18, 18, 18, 18)
+                BorderFactory.createEmptyBorder(10, 12, 10, 12)
         );
 
-        JLabel title = new JLabel("GESTIÓN DE EMPLEADOS");
-        title.setFont(new Font("SansSerif", Font.BOLD, 23));
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setBorder(BorderFactory.createTitledBorder("Datos del empleado"));
 
-        JPanel form = new JPanel(
-                new GridLayout(6, 2, 8, 8)
-        );
+        // Dos pares etiqueta/campo por fila para reservar altura a la tabla.
+        String[] labels = {"Nombres:", "Apellidos:", "DNI:", "Usuario:",
+                "Contraseña (solo nuevo):", "Rol:"};
+        JComponent[] fields = {firstNameField, lastNameField, documentField,
+                usernameField, passwordField, roleBox};
+        GridBagConstraints constraints = new GridBagConstraints();
+        constraints.insets = new Insets(3, 5, 3, 5);
+        constraints.anchor = GridBagConstraints.WEST;
+        for (int i = 0; i < fields.length; i++) {
+            constraints.gridy = i / 2;
+            constraints.gridx = (i % 2) * 2;
+            constraints.weightx = 0;
+            constraints.fill = GridBagConstraints.NONE;
+            form.add(new JLabel(labels[i]), constraints);
+            constraints.gridx++;
+            constraints.weightx = 1;
+            constraints.fill = GridBagConstraints.HORIZONTAL;
+            form.add(fields[i], constraints);
+        }
 
-        form.setBorder(
-                BorderFactory.createTitledBorder(
-                        "Datos del empleado"
-                )
-        );
-
-        form.add(new JLabel("Nombres:"));
-        form.add(firstNameField);
-        form.add(new JLabel("Apellidos:"));
-        form.add(lastNameField);
-        form.add(new JLabel("DNI:"));
-        form.add(documentField);
-        form.add(new JLabel("Usuario:"));
-        form.add(usernameField);
-        form.add(new JLabel("Contraseña (solo nuevo):"));
-        form.add(passwordField);
-        form.add(new JLabel("Rol:"));
-        form.add(roleBox);
-
-        JButton createButton =
-                new JButton("Registrar");
-
-        JButton newButton =
-                new JButton("Nuevo / Limpiar");
+        JButton newButton = new JButton("Nuevo empleado");
+        JButton clearButton = new JButton("Nuevo / Limpiar");
+        JButton backButton = new JButton("Volver al listado");
 
         createButton.addActionListener(e -> createEmployee());
-        newButton.addActionListener(e -> clearForm());
+        clearButton.addActionListener(e -> clearForm());
+        backButton.addActionListener(e -> {
+            clearForm();
+            tabs.setSelectedIndex(0);
+        });
+        newButton.addActionListener(e -> {
+            clearForm();
+            tabs.setSelectedIndex(1);
+            firstNameField.requestFocusInWindow();
+        });
+        editButton.addActionListener(e -> {
+            if (editButton.isEnabled() && selectedId >= 0) {
+                tabs.setSelectedIndex(1);
+                firstNameField.requestFocusInWindow();
+            }
+        });
 
         updateButton.addActionListener(e -> updateEmployee());
         statusButton.addActionListener(e -> changeStatus());
@@ -158,15 +172,21 @@ public class EmployeesPanel extends JPanel {
                 new FlowLayout(FlowLayout.RIGHT)
         );
 
-        actions.add(newButton);
+        actions.add(backButton);
+        actions.add(clearButton);
         actions.add(createButton);
         actions.add(updateButton);
-        actions.add(statusButton);
 
-        JPanel top = new JPanel(new BorderLayout(10, 10));
-        top.add(title, BorderLayout.NORTH);
-        top.add(form, BorderLayout.CENTER);
-        top.add(actions, BorderLayout.SOUTH);
+        // El formulario tiene su propia pestaña y no compite con la tabla.
+        JPanel formContent = new JPanel(new BorderLayout(8, 8));
+        formContent.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        formContent.add(form, BorderLayout.NORTH);
+        formContent.add(actions, BorderLayout.CENTER);
+        JPanel formPage = new JPanel(new BorderLayout());
+        formPage.add(formContent, BorderLayout.NORTH);
+        JScrollPane formScroll = new JScrollPane(formPage);
+        formScroll.setBorder(BorderFactory.createEmptyBorder());
+        formScroll.getVerticalScrollBar().setUnitIncrement(16);
 
         JPanel searchPanel = new JPanel(
                 new BorderLayout(10, 0)
@@ -198,6 +218,13 @@ public class EmployeesPanel extends JPanel {
 
         // Mantiene el orden proporcionado por SQLite.
         employeeTable.setAutoCreateRowSorter(false);
+        // Evita comprimir los encabezados y los datos en ventanas estrechas.
+        employeeTable.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        employeeTable.setFillsViewportHeight(true);
+        int[] columnWidths = {55, 125, 125, 95, 125, 95, 90, 125, 165, 165};
+        for (int i = 0; i < columnWidths.length; i++) {
+            employeeTable.getColumnModel().getColumn(i).setPreferredWidth(columnWidths[i]);
+        }
 
         employeeTable.getSelectionModel()
                 .addListSelectionListener(e -> {
@@ -235,10 +262,26 @@ public class EmployeesPanel extends JPanel {
 
         listing.add(searchPanel, BorderLayout.NORTH);
         listing.add(scrollPane, BorderLayout.CENTER);
-        listing.add(pagination, BorderLayout.SOUTH);
+        JPanel listActions = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        listActions.add(newButton);
+        listActions.add(editButton);
+        listActions.add(statusButton);
+        JPanel listingFooter = new JPanel(new BorderLayout(4, 4));
+        listingFooter.add(listActions, BorderLayout.NORTH);
+        listingFooter.add(pagination, BorderLayout.SOUTH);
+        listing.add(listingFooter, BorderLayout.SOUTH);
+        listing.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
-        mainPanel.add(top, BorderLayout.NORTH);
-        mainPanel.add(listing, BorderLayout.CENTER);
+        tabs.addTab("Listado de empleados", listing);
+        tabs.addTab("Registrar / editar empleado", formScroll);
+        // Al abrir el formulario sin una selección editable, inicia un registro nuevo.
+        tabs.addChangeListener(e -> {
+            if (tabs.getSelectedIndex() == 1 && selectedId >= 0
+                    && !updateButton.isEnabled()) {
+                clearForm();
+            }
+        });
+        mainPanel.add(tabs, BorderLayout.CENTER);
 
         setLayout(new BorderLayout());
         add(mainPanel, BorderLayout.CENTER);
@@ -317,6 +360,7 @@ public class EmployeesPanel extends JPanel {
         int row = employeeTable.getSelectedRow();
 
         if (row < 0 || row >= visibleRows.size()) {
+            clearForm();
             return;
         }
 
@@ -333,11 +377,14 @@ public class EmployeesPanel extends JPanel {
 
         // La contraseña solo se establece al crear cuentas.
         passwordField.setEnabled(false);
+        createButton.setEnabled(false);
 
         if ("ADMIN".equals(employee.role())) {
             roleBox.setSelectedItem(Role.GERENTE);
             updateButton.setEnabled(false);
+            editButton.setEnabled(false);
             statusButton.setEnabled(false);
+            statusButton.setText("Desactivar");
             return;
         }
 
@@ -346,6 +393,7 @@ public class EmployeesPanel extends JPanel {
         );
 
         updateButton.setEnabled(selectedActive);
+        editButton.setEnabled(selectedActive);
         statusButton.setEnabled(true);
         statusButton.setText(
                 selectedActive ? "Desactivar" : "Reactivar"
@@ -383,6 +431,9 @@ public class EmployeesPanel extends JPanel {
             );
 
             currentPage = 0;
+            searchField.setText("");
+            clearForm();
+            tabs.setSelectedIndex(0);
             loadEmployees();
 
         } catch (SQLException | RuntimeException ex) {
@@ -418,6 +469,8 @@ public class EmployeesPanel extends JPanel {
                     this, "Empleado actualizado correctamente."
             );
 
+            clearForm();
+            tabs.setSelectedIndex(0);
             loadEmployees();
 
         } catch (SQLException | RuntimeException ex) {
@@ -485,6 +538,8 @@ public class EmployeesPanel extends JPanel {
 
         roleBox.setSelectedItem(Role.EMPLEADO);
 
+        createButton.setEnabled(true);
+        editButton.setEnabled(false);
         updateButton.setEnabled(false);
         statusButton.setEnabled(false);
         statusButton.setText("Desactivar");
