@@ -12,6 +12,7 @@ public class Sale {
     private final String customerName;
     private final String customerDocument;
     private final int userId;
+    private final String sellerName;
     private final BigDecimal subtotal;
     private final BigDecimal discount;
     private final BigDecimal total;
@@ -34,12 +35,21 @@ public class Sale {
             String date,
             List<SaleDetail> details
     ) {
+        this(id, receiptNumber, customerId, customerName, customerDocument,
+                userId, subtotal, discount, total, status, date, details, "");
+    }
+
+    public Sale(int id, String receiptNumber, int customerId,
+            String customerName, String customerDocument, int userId,
+            BigDecimal subtotal, BigDecimal discount, BigDecimal total,
+            String status, String date, List<SaleDetail> details, String sellerName) {
         this.id = id;
         this.receiptNumber = receiptNumber;
         this.customerId = customerId;
         this.customerName = customerName;
         this.customerDocument = customerDocument;
         this.userId = userId;
+        this.sellerName = sellerName == null ? "" : sellerName;
         this.subtotal = subtotal != null ? subtotal : BigDecimal.ZERO;
         this.discount = discount != null ? discount : BigDecimal.ZERO;
         this.total = total != null ? total : BigDecimal.ZERO;
@@ -70,6 +80,11 @@ public class Sale {
 
     public int getUserId() {
         return userId;
+    }
+
+    /** Identidad actual del vendedor obtenida al consultar la venta. */
+    public String getSellerName() {
+        return sellerName;
     }
 
     public BigDecimal getSubtotal() {

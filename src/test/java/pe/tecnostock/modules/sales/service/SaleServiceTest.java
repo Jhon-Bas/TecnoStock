@@ -112,6 +112,23 @@ class SaleServiceTest {
         assertEquals(own.getId(), visible.get(0).getId());
     }
 
+    /** Identifica al vendedor tanto al registrar como al consultar el historial autorizado. */
+    @Test void sellerIdentityIsPreservedInAuthorizedHistory() throws SQLException {
+        Sale managerSale = sell(users.manager, 1, "0.00");
+        Sale employeeSale = sell(users.employee, 1, "0.00");
+        assertEquals(users.employee.getId(), employeeSale.getUserId());
+        assertTrue(employeeSale.getSellerName().endsWith("(" + users.employee.getUsername() + ")"));
+        var history = sales.listSales(users.manager);
+        assertEquals(2, history.size());
+        assertEquals(employeeSale.getSellerName(), history.get(0).getSellerName());
+        assertEquals(managerSale.getSellerName(), history.get(1).getSellerName());
+        assertNotEquals(history.get(0).getSellerName(), history.get(1).getSellerName());
+        var own = sales.listSales(users.employee);
+        assertEquals(1, own.size());
+        assertEquals(employeeSale.getId(), own.get(0).getId());
+        assertEquals(employeeSale.getSellerName(), own.get(0).getSellerName());
+    }
+
     /** Rechaza ventas sin artículos. */
     @Test void emptyCartIsRejected() throws SQLException {
         assertThrows(IllegalArgumentException.class, () -> sales.registerSale(users.manager, customerId, List.of(), BigDecimal.ZERO));

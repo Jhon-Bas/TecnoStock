@@ -13,6 +13,10 @@ import pe.tecnostock.view.Styles;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableRowSorter;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import java.util.regex.Pattern;
 import java.awt.*;
 import java.math.BigDecimal;
 import java.sql.SQLException;
@@ -57,10 +61,12 @@ public class SalesPanel extends JPanel {
     private final DefaultTableModel cartModel = model(
             "Tipo", "Código", "Descripción", "Cant.", "P. unitario", "Importe");
     private final DefaultTableModel historyModel = model(
-            "N.º", "Boleta", "Cliente", "Fecha", "Subtotal", "Descuento", "Total", "Estado");
+            "N.º", "Boleta", "Cliente", "Vendedor", "Fecha", "Subtotal", "Descuento", "Total", "Estado");
 
     private final JTable cartTable = new JTable(cartModel);
     private final JTable historyTable = new JTable(historyModel);
+    private final TableRowSorter<DefaultTableModel> historySorter = new TableRowSorter<>(historyModel);
+    private final JTextField sellerFilter = new JTextField(18);
     private final List<CartLine> cart = new ArrayList<>();
     private final CartCommandHistory cartHistory = new CartCommandHistory();
     private final JButton btnUndo = Styles.actionButton("Deshacer");
@@ -127,6 +133,12 @@ public class SalesPanel extends JPanel {
         if (currentUser.getRole() != pe.tecnostock.model.Role.ADMIN) {
             historyTable.removeColumn(
                     historyTable.getColumnModel().getColumn(0));
+        }
+
+        historyTable.setRowSorter(historySorter);
+        if (!PermissionPolicy.has(currentUser.getRole(), Permission.VIEW_ALL_SALES)) {
+            historyTable.removeColumn(historyTable.getColumnModel().getColumn(
+                    historyTable.convertColumnIndexToView(3)));
         }
 
         addButton.addActionListener(e -> openItemSelector());
@@ -210,7 +222,27 @@ public class SalesPanel extends JPanel {
         toolbar.setOpaque(false);
         toolbar.add(refreshButton);
         toolbar.add(receiptButton);
-        panel.add(toolbar, BorderLayout.NORTH);
+        JPanel header = new JPanel(new BorderLayout());
+        header.setOpaque(false);
+        header.add(toolbar, BorderLayout.NORTH);
+        if (PermissionPolicy.has(currentUser.getRole(), Permission.VIEW_ALL_SALES)) {
+            JPanel filterBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+            filterBar.setOpaque(false);
+            filterBar.add(new JLabel("Vendedor:"));
+            sellerFilter.setToolTipText("Nombre, apellido o usuario en las ultimas 200 ventas");
+            filterBar.add(sellerFilter);
+            JButton clearFilter = Styles.actionButton("Limpiar");
+            clearFilter.addActionListener(e -> sellerFilter.setText(""));
+            filterBar.add(clearFilter);
+            filterBar.add(new JLabel("Ultimas 200 ventas"));
+            sellerFilter.getDocument().addDocumentListener(new DocumentListener() {
+                @Override public void insertUpdate(DocumentEvent e) { filterHistory(); }
+                @Override public void removeUpdate(DocumentEvent e) { filterHistory(); }
+                @Override public void changedUpdate(DocumentEvent e) { filterHistory(); }
+            });
+            header.add(filterBar, BorderLayout.SOUTH);
+        }
+        panel.add(header, BorderLayout.NORTH);
         panel.add(new JScrollPane(historyTable), BorderLayout.CENTER);
         return panel;
     }
@@ -539,6 +571,13 @@ public class SalesPanel extends JPanel {
     }
 
     /** Consulta las ventas permitidas para el usuario autenticado. */
+    /** Filtra exclusivamente las filas ya autorizadas y cargadas. */
+    private void filterHistory() {
+        String text = sellerFilter.getText().trim();
+        historySorter.setRowFilter(text.isEmpty() ? null
+                : RowFilter.regexFilter("(?iu)" + Pattern.quote(text), 3));
+    }
+
     private void loadHistory() {
         boolean canView = PermissionPolicy.has(
                 currentUser.getRole(), Permission.VIEW_OWN_SALES)
@@ -555,7 +594,7 @@ public class SalesPanel extends JPanel {
                     for (Sale sale : loadedSales) {
                         historyModel.addRow(new Object[]{
                                 sale.getId(), sale.getReceiptNumber(),
-                                sale.getCustomerName(), sale.getDate(),
+                                sale.getCustomerName(), sale.getSellerName(), sale.getDate(),
                                 money(sale.getSubtotal()), money(sale.getDiscount()),
                                 money(sale.getTotal()), sale.getStatus()
                         });

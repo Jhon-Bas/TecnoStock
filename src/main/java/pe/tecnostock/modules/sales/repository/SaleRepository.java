@@ -83,10 +83,14 @@ public class SaleRepository {
         String base = """
                 SELECT v.id, v.numero_boleta, v.cliente_id,
                        c.nombre AS cliente_nombre, c.documento AS cliente_documento,
-                       v.usuario_id, v.subtotal_centimos, v.descuento_centimos,
+                       v.usuario_id,
+                       e.nombres || ' ' || e.apellidos || ' (' || u.username || ')' AS vendedor,
+                       v.subtotal_centimos, v.descuento_centimos,
                        v.total_centimos, v.estado, v.fecha
                 FROM ventas v
                 JOIN clientes c ON c.id = v.cliente_id
+                JOIN usuarios u ON u.id = v.usuario_id
+                JOIN empleados e ON e.id = u.empleado_id
                 """;
         String sql = userIdFilter == null
                 ? base + " ORDER BY v.id DESC LIMIT ?"
@@ -121,10 +125,14 @@ public class SaleRepository {
         String sql = """
                 SELECT v.id, v.numero_boleta, v.cliente_id,
                        c.nombre AS cliente_nombre, c.documento AS cliente_documento,
-                       v.usuario_id, v.subtotal_centimos, v.descuento_centimos,
+                       v.usuario_id,
+                       e.nombres || ' ' || e.apellidos || ' (' || u.username || ')' AS vendedor,
+                       v.subtotal_centimos, v.descuento_centimos,
                        v.total_centimos, v.estado, v.fecha
                 FROM ventas v
                 JOIN clientes c ON c.id = v.cliente_id
+                JOIN usuarios u ON u.id = v.usuario_id
+                JOIN empleados e ON e.id = u.empleado_id
                 WHERE v.id = ?
                 """;
         try (PreparedStatement ps = cn.prepareStatement(sql)) {
@@ -172,7 +180,8 @@ public class SaleRepository {
                 toSoles(rs.getLong("subtotal_centimos")),
                 toSoles(rs.getLong("descuento_centimos")),
                 toSoles(rs.getLong("total_centimos")),
-                rs.getString("estado"), rs.getString("fecha"), details
+                rs.getString("estado"), rs.getString("fecha"), details,
+                rs.getString("vendedor")
         );
     }
 
