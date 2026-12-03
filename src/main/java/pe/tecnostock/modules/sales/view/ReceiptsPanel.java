@@ -4,6 +4,8 @@ import pe.tecnostock.modules.sales.facade.SalesFacade;
 
 import pe.tecnostock.model.Sale;
 import pe.tecnostock.model.User;
+import pe.tecnostock.security.Permission;
+import pe.tecnostock.security.PermissionPolicy;
 import pe.tecnostock.view.Styles;
 
 import javax.swing.*;
@@ -19,7 +21,7 @@ public final class ReceiptsPanel extends JPanel {
     private final User currentUser;
     private final SalesFacade facade = new SalesFacade();
     private final DefaultTableModel model = new DefaultTableModel(
-            new Object[]{"N.º", "Boleta", "Cliente", "Documento", "Fecha", "Total", "Estado"}, 0) {
+            new Object[]{"N.º", "Boleta", "Cliente", "Documento", "Vendedor", "Fecha", "Total", "Estado"}, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
     private final JTable table = new JTable(model);
@@ -36,6 +38,9 @@ public final class ReceiptsPanel extends JPanel {
         actions.add(refresh); actions.add(view);
         table.setRowHeight(26);
         if (currentUser.getRole() != pe.tecnostock.model.Role.ADMIN) table.removeColumn(table.getColumnModel().getColumn(0));
+        if (!PermissionPolicy.has(currentUser.getRole(), Permission.VIEW_ALL_SALES)) {
+            table.removeColumn(table.getColumnModel().getColumn(table.convertColumnIndexToView(4)));
+        }
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         add(actions, BorderLayout.NORTH);
         add(new JScrollPane(table), BorderLayout.CENTER);
@@ -56,7 +61,7 @@ public final class ReceiptsPanel extends JPanel {
                     sales = get(); model.setRowCount(0);
                     for (Sale sale : sales) model.addRow(new Object[]{sale.getId(),
                             sale.getReceiptNumber(), sale.getCustomerName(), sale.getCustomerDocument(),
-                            sale.getDate(), sale.getTotal(), sale.getStatus()});
+                            sale.getSellerName(), sale.getDate(), sale.getTotal(), sale.getStatus()});
                 } catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
                 catch (ExecutionException ex) {
                     Throwable causa = ex.getCause();
